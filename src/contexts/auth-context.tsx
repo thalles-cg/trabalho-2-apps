@@ -1,5 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import type { Sessao, Usuario } from '@/models/usuario';
 import { ApiError, api, configurarAoReceber401 } from '@/services/api';
@@ -26,11 +34,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [inicializando, setInicializando] = useState(true);
   const [avisoSessaoExpirada, setAvisoSessaoExpirada] = useState(false);
 
+  const entrar = useCallback(async (email: string, senha: string) => {
+    setCarregando(true);
+
+    try {
+      const novaSessao = await api.login(email, senha);
+      await AsyncStorage.setItem(CHAVE_SESSAO, JSON.stringify(novaSessao));
+      setSessao(novaSessao);
+      setAvisoSessaoExpirada(false);
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  const cadastrar = useCallback(async (nome: string, email: string, senha: string) => {
+    setCarregando(true);
+
+    try {
+      const novaSessao = await api.cadastrar(nome, email, senha);
+      await AsyncStorage.setItem(CHAVE_SESSAO, JSON.stringify(novaSessao));
+      setSessao(novaSessao);
+      setAvisoSessaoExpirada(false);
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  const sair = useCallback(async (motivo: 'voluntaria' | 'expirada' = 'voluntaria') => {
+    if (motivo === 'voluntaria' && sessao) {
+      await api.sair(sessao.token).catch(() => {});
+    }
+
+    await AsyncStorage.removeItem(CHAVE_SESSAO);
+    setSessao(null);
+    setAvisoSessaoExpirada(motivo === 'expirada');
+  }, [sessao]);
+
+  const limparAvisoSessaoExpirada = useCallback(() => {
+    setAvisoSessaoExpirada(false);
+  }, []);
+
   useEffect(() => {
     configurarAoReceber401(() => {
       void sair('expirada');
     });
 
+    return () => configurarAoReceber401(null);
+  }, [sair]);
+
+  useEffect(() => {
     async function restaurarSessao() {
       try {
         const sessaoSalva = await AsyncStorage.getItem(CHAVE_SESSAO);
@@ -60,59 +112,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     void restaurarSessao();
-
-    return () => configurarAoReceber401(null);
   }, []);
 
-  async function entrar(email: string, senha: string) {
-    setCarregando(true);
-
-    try {
-      const novaSessao = await api.login(email, senha);
-      await AsyncStorage.setItem(CHAVE_SESSAO, JSON.stringify(novaSessao));
-      setSessao(novaSessao);
-      setAvisoSessaoExpirada(false);
-    } finally {
-      setCarregando(false);
-    }
-  }
-
-  async function cadastrar(nome: string, email: string, senha: string) {
-    setCarregando(true);
-
-    try {
-      const novaSessao = await api.cadastrar(nome, email, senha);
-      await AsyncStorage.setItem(CHAVE_SESSAO, JSON.stringify(novaSessao));
-      setSessao(novaSessao);
-      setAvisoSessaoExpirada(false);
-    } finally {
-      setCarregando(false);
-    }
-  }
-
-  async function sair(motivo: 'voluntaria' | 'expirada' = 'voluntaria') {
-    if (motivo === 'voluntaria' && sessao) {
-      await api.sair(sessao.token).catch(() => {});
-    }
-
-    await AsyncStorage.removeItem(CHAVE_SESSAO);
-    setSessao(null);
-    setAvisoSessaoExpirada(motivo === 'expirada');
-  }
+  const valorContexto = useMemo(
+    () => ({
+      usuario: sessao?.usuario ?? null,
+      token: sessao?.token ?? null,
+      carregando,
+      inicializando,
+      entrar,
+      cadastrar,
+      sair,
+      avisoSessaoExpirada,
+      limparAvisoSessaoExpirada,
+    }),
+    [
+      sessao,
+      carregando,
+      inicializando,
+      entrar,
+      cadastrar,
+      sair,
+      avisoSessaoExpirada,
+      limparAvisoSessaoExpirada,
+    ],
+  );
 
   return (
-    <AuthContext
-      value={{
-        usuario: sessao?.usuario ?? null,
-        token: sessao?.token ?? null,
-        carregando,
-        inicializando,
-        entrar,
-        cadastrar,
-        sair,
-        avisoSessaoExpirada,
-        limparAvisoSessaoExpirada: () => setAvisoSessaoExpirada(false),
-      }}>
+    <AuthContext value={valorContexto}>
       {children}
     </AuthContext>
   );
