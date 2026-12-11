@@ -1,237 +1,349 @@
-# Aula 6 — Autenticação com Context API
 
-Aplicativo de exemplo com **cadastro**, **login**, **logout** e **rotas que
-dependem de quem está logado**. O estado da sessão vive em um contexto React
-(`AuthProvider` / `useAuth`), e os layouts do Expo Router leem esse contexto
-para decidir quais telas existem.
+# Trabalho Prático II — Autenticação, Contexto e Rotas Protegidas
 
-O projeto tem duas partes:
+Aplicativo desenvolvido em React Native com Expo Router e TypeScript, acompanhado de uma API em Node.js e Express. O projeto demonstra autenticação, gerenciamento de sessão com Context API, rotas protegidas por autenticação e papel do usuário, consulta de anotações e persistência de sessão com AsyncStorage.
 
-| Pasta | O que é | Como rodar |
-| --- | --- | --- |
-| `server/` | API em Node.js (Express) com os dados **em memória** | `cd server && npm install && npm start` |
-| raiz | App Expo (React Native) | `npm install && npx expo start` |
+## Identificação
+
+- **Disciplina:** Desenvolvimento de Aplicativos
+- **Trabalho:** Trabalho Prático II
+- **Aluno:** Thalles Cardoso Gutierres
+
+## Tecnologias utilizadas
+
+| Tecnologia | Utilização |
+| --- | --- |
+| React Native | Desenvolvimento do aplicativo |
+| Expo e Expo Router | Execução e navegação |
+| TypeScript | Tipagem do aplicativo |
+| Context API | Compartilhamento do estado de autenticação |
+| AsyncStorage | Persistência local da sessão |
+| Node.js | Execução do servidor |
+| Express | API HTTP |
+| JavaScript | Implementação do servidor |
+
+## Organização do projeto
+
+O projeto contém um aplicativo desenvolvido com React Native e Expo, localizado na raiz do repositório, e um servidor desenvolvido com Node.js e Express, localizado na pasta `server/`.
+
+O aplicativo realiza as requisições à API para autenticação, gerenciamento de anotações e consulta das funcionalidades administrativas e de moderação.
 
 ## Como executar
 
-Dois terminais.
+São necessários dois terminais.
+
+### 1. Servidor
+
+Na raiz do projeto:
 
 ```bash
-# terminal 1 — o servidor
-cd Aula06/server
+cd server
 npm install
 npm start
 ```
 
+O servidor será iniciado na porta `3000`.
+
+### 2. Aplicativo
+
+Em outro terminal, na raiz do projeto:
+
 ```bash
-# terminal 2 — o app
-cd Aula06
 npm install
 npx expo start
 ```
 
-Depois: `w` para o navegador, `a` para Android, `i` para iOS.
+Depois, utilize as opções do Expo para abrir o aplicativo no navegador, emulador ou dispositivo compatível.
 
-O servidor imprime as **contas de teste** ao subir:
+### Contas de teste
+
+O servidor disponibiliza as seguintes contas ao iniciar:
 
 | E-mail | Senha | Papel |
 | --- | --- | --- |
-| `ana@ifrs.edu.br` | `123456` | usuário |
-| `admin@ifrs.edu.br` | `admin123` | admin |
+| `ana@ifrs.edu.br` | `123456` | Usuário |
+| `moderador@ifrs.edu.br` | `mod123` | Moderador |
+| `admin@ifrs.edu.br` | `admin123` | Administrador |
 
-Qualquer conta criada pelo cadastro vale até o servidor ser reiniciado — o
-"banco" é um `Map` na memória do processo (`server/banco.js`).
+As contas e os dados são mantidos em memória. Portanto, são perdidos quando o processo do servidor é reiniciado.
 
-### O app não encontra o servidor?
+Contas cadastradas pelo aplicativo também ficam disponíveis somente enquanto o servidor estiver em execução.
 
-O app descobre o endereço do servidor sozinho: usa o IP do computador em que o
-Expo está rodando (`Constants.expoConfig.hostUri`) na porta 3000. Isso funciona
-no navegador, no emulador e no celular físico **na mesma rede Wi-Fi**. Se
-precisar apontar para outro lugar:
+### Configuração do endereço da API
 
-```bash
-EXPO_PUBLIC_API_URL=http://192.168.0.10:3000 npx expo start
+O aplicativo identifica automaticamente o endereço do servidor por meio do endereço do computador em que o Expo está sendo executado, utilizando a porta `3000`.
+
+Caso seja necessário informar outro endereço, é possível configurar a variável `EXPO_PUBLIC_API_URL`.
+
+No PowerShell:
+
+```powershell
+$env:EXPO_PUBLIC_API_URL="http://192.168.0.10:3000"
+npx expo start
 ```
 
-A tela de login mostra a URL que está sendo usada.
+O endereço deve corresponder ao computador em que o servidor está sendo executado. Em dispositivos físicos, ambos precisam estar acessíveis pela mesma rede.
 
-## A ideia central: um estado, muitos leitores
+## Context API e gerenciamento da autenticação
 
-Quem está logado interessa a várias partes do app ao mesmo tempo:
+O estado da autenticação é centralizado em `src/contexts/auth-context.tsx`, por meio do `AuthProvider` e do hook `useAuth`.
 
-* o layout raiz precisa saber se mostra o login ou o app;
-* o layout do app precisa saber se a pessoa é admin;
-* a tela inicial mostra o nome;
-* a tela de anotações manda o token em cada requisição.
+Essa abordagem evita que informações como usuário e token precisem ser repassadas manualmente entre componentes por meio de propriedades.
 
-Passar isso por props não funciona — o layout raiz nem tem como passar props
-para as telas. A **Context API** resolve com três peças, todas em
-`src/contexts/auth-context.tsx`:
+O contexto disponibiliza:
 
-```tsx
-// 1. o canal
-const AuthContext = createContext<AuthContextValue | null>(null);
+- `usuario`: dados do usuário autenticado ou `null`.
+- `token`: token da sessão ou `null`.
+- `entrar`: realiza o login.
+- `cadastrar`: registra uma conta e inicia a sessão.
+- `sair`: encerra a sessão.
+- `carregando`: indica operações de autenticação em andamento.
+- `inicializando`: indica a restauração inicial da sessão.
+- `avisoSessaoExpirada`: informa que uma sessão expirou.
+- `limparAvisoSessaoExpirada`: limpa o aviso de sessão expirada.
 
-// 2. o provider: um componente comum que guarda o estado e o coloca no canal
-export function AuthProvider({ children }) {
-  const [sessao, setSessao] = useState<Sessao | null>(null);
-  async function entrar(email, senha) { setSessao(await api.login(email, senha)); }
-  async function sair() { /* ... */ setSessao(null); }
-  return <AuthContext value={{ usuario: sessao?.usuario ?? null, token: sessao?.token ?? null, entrar, cadastrar, sair }}>{children}</AuthContext>;
-}
+O hook `useAuth` permite que os componentes consumidores acessem esses valores. Seu uso fora do `AuthProvider` provoca um erro, evitando a utilização incorreta do contexto.
 
-// 3. o hook: qualquer componente abaixo do provider lê o canal
-export function useAuth() {
-  const contexto = useContext(AuthContext);
-  if (contexto === null) throw new Error('useAuth() só pode ser usado dentro de <AuthProvider>.');
-  return contexto;
-}
-```
+## Proteção das rotas
 
-Quando `sessao` muda, **todo componente que chamou `useAuth()` re-renderiza**,
-como se o estado fosse dele. O componente `SessaoAtual` (que aparece no login,
-no início e no perfil) existe só para tornar isso visível.
+O aplicativo utiliza `Stack.Protected`, do Expo Router, para controlar quais rotas ficam disponíveis conforme o estado de autenticação e o papel do usuário.
 
-## Rotas que dependem do usuário
+### Rotas de autenticação
 
-O provider fica no layout raiz, envolvendo tudo. E o próprio layout raiz é o
-primeiro leitor do contexto:
+O grupo `(auth)` contém as telas de login e cadastro. Essas rotas ficam disponíveis quando não existe usuário autenticado.
 
-```tsx
-// src/app/_layout.tsx
-export default function RootLayout() {
-  return (
-    <AuthProvider>
-      <RotasDoApp />
-    </AuthProvider>
-  );
-}
+### Rotas autenticadas
 
-function RotasDoApp() {
-  const { usuario } = useAuth();
-  const logado = usuario !== null;
+O grupo `(app)` contém as funcionalidades disponíveis após a autenticação.
 
-  return (
-    <Stack>
-      <Stack.Protected guard={!logado}>
-        <Stack.Screen name="(auth)" />   {/* login, cadastro */}
-      </Stack.Protected>
-      <Stack.Protected guard={logado}>
-        <Stack.Screen name="(app)" />    {/* início, anotações, perfil, admin */}
-      </Stack.Protected>
-      <Stack.Screen name="+not-found" />
-    </Stack>
-  );
-}
-```
+O layout raiz consulta o contexto para determinar se o usuário está autenticado. Quando o estado muda, as rotas protegidas são atualizadas automaticamente.
 
-`<Stack.Protected guard={false}>` **remove** as rotas filhas do navegador. Duas
-consequências:
+Não é necessário chamar `router.replace()` após login ou logout: a alteração do estado de autenticação faz com que o layout atualize as rotas disponíveis.
 
-1. Não dá para chegar nelas — nem por `Link`, nem por `router.push`, nem por
-   link externo. O Expo Router leva para a primeira rota disponível.
-2. Se o usuário está em uma delas quando o guard vira `false`, ele é levado
-   embora na hora.
+### Controle por papel
 
-É por isso que **nenhuma tela chama `router.replace()` depois do login ou do
-logout**. `entrar()` muda o estado, o layout re-renderiza com outro guard, e a
-navegação acontece sozinha.
+Além da autenticação, algumas rotas dependem do papel do usuário:
 
-Dentro do grupo logado, a mesma ferramenta responde a outra pergunta — não
-"está logado?", mas "quem é?":
+| Funcionalidade | Usuário | Moderador | Admin |
+| --- | :---: | :---: | :---: |
+| Início | Sim | Sim | Sim |
+| Anotações | Sim | Sim | Sim |
+| Perfil | Sim | Sim | Sim |
+| Moderação | Não | Sim | Sim |
+| Administração | Não | Não | Sim |
 
-```tsx
-// src/app/(app)/_layout.tsx
-<Stack.Protected guard={usuario?.papel === 'admin'}>
-  <Stack.Screen name="admin" />
-</Stack.Protected>
-```
+O layout do grupo `(app)` utiliza guards específicos para restringir as telas de moderação e administração.
 
-Para a Ana, `/admin` não existe. Para o Administrador, existe. A tela inicial
-usa o mesmo `usuario` para decidir se mostra o link — o menu decide o que
-**mostrar**, o layout decide o que **existe**.
+A tela inicial também controla a exibição dos links conforme o papel do usuário. Entretanto, esconder um link não é suficiente para proteger uma funcionalidade: o servidor também verifica as permissões em cada requisição.
 
-> A proteção no app é só para a interface. O servidor confere de novo em toda
-> requisição: `GET /usuarios` responde `403` para qualquer token que não seja
-> de admin, não importa o que o app faça.
+## Tratamento de erros de autenticação
 
-## Estrutura
+O tratamento de respostas HTTP `401` é centralizado em `src/services/api.ts`.
 
-```
-src/app/
-├── _layout.tsx            AuthProvider + Stack.Protected (logado / não logado)
-├── (auth)/                só existe SEM usuário
-│   ├── _layout.tsx        pilha login → cadastro (anchor: login)
-│   ├── login.tsx          /login
-│   └── cadastro.tsx       /cadastro
-├── (app)/                 só existe COM usuário
-│   ├── _layout.tsx        Stack.Protected para admin
-│   ├── index.tsx          /            início: nome, menu
-│   ├── anotacoes.tsx      /anotacoes   lista + criação, com o token
-│   ├── perfil.tsx         /perfil      dados da sessão, sair
-│   └── admin.tsx          /admin       lista de usuários (só admin)
-└── +not-found.tsx
+Quando uma requisição autenticada recebe `401`, o serviço aciona o callback configurado pelo contexto de autenticação. O `AuthProvider` encerra a sessão, remove os dados persistidos e informa que a sessão expirou.
 
-src/contexts/auth-context.tsx   AuthProvider, useAuth
-src/services/api.ts             fetch + token no cabeçalho
-src/models/usuario.ts           tipos Usuario, Sessao, Anotacao
+O comportamento é diferente para outros códigos:
 
-server/
-├── index.js               rotas HTTP (Express)
-└── banco.js               Maps em memória, hash de senha, sessões
-```
+- **401 — Não autorizado:** encerra a sessão autenticada.
+- **403 — Proibido:** mantém a sessão, pois o usuário está autenticado, mas não possui permissão para realizar a operação.
+- **Status 0:** representa uma falha de comunicação com o servidor.
 
-## O servidor
+O login também apresenta um aviso quando o usuário precisa entrar novamente porque sua sessão anterior expirou.
 
-| Rota | Precisa de token? | Faz |
-| --- | --- | --- |
-| `POST /auth/cadastro` | não | cria a conta e já devolve `{ token, usuario }` |
-| `POST /auth/login` | não | confere e-mail/senha e devolve `{ token, usuario }` |
-| `GET /auth/me` | sim | devolve o usuário dono do token |
-| `POST /auth/logout` | sim | invalida o token |
-| `GET /anotacoes` | sim | anotações **do dono do token** |
-| `POST /anotacoes` | sim | cria uma anotação para o dono do token |
-| `GET /usuarios` | sim, de admin | todas as contas |
+## Carregamento durante a autenticação
 
-O token vai no cabeçalho `Authorization: Bearer <token>` — é o
-`src/services/api.ts` quem coloca, a partir do `token` do contexto.
+O estado `carregando` pertence ao `AuthContext` e é atualizado durante as operações de login e cadastro.
 
-O servidor responde com um atraso artificial de 400 ms para os estados de
-"carregando" ficarem visíveis. `ATRASO=0 npm start` desliga isso.
+Enquanto uma dessas operações está em andamento, o layout raiz apresenta um indicador de atividade e a mensagem correspondente.
 
-## Roteiro sugerido em aula
+O uso de `try/finally` garante que o estado de carregamento seja encerrado mesmo quando uma operação falha.
 
-1. Subir o servidor e abrir `http://localhost:3000` no navegador: as rotas e as
-   contas de teste.
-2. Abrir o app no navegador (`w`). Reparar no `SessaoAtual`: `usuario null`.
-3. Errar a senha: a mensagem veio do servidor (olhar o terminal: `401`).
-4. Entrar como Ana. A tela trocou **sem nenhum `router.push`** — mostrar o
-   `entrar()` no provider e o `guard` no layout raiz.
-5. Início: o nome veio do contexto. Tocar em *Tentar abrir /admin*: nada
-   acontece — a rota não existe para a Ana.
-6. Anotações: cada toque aparece no terminal do servidor com o mesmo token.
-7. Perfil → Sair: de volta ao login, de novo sem navegação explícita.
-8. Entrar como Administrador: o link *Administração* apareceu, e `/admin` abre.
-9. Cadastrar uma conta nova, voltar como admin e ver a lista. Reiniciar o
-   servidor: a conta sumiu.
-10. Com o app logado, reiniciar o servidor e tocar em *Conferir token no
-    servidor*: `401` — o token morreu com o processo.
+Os erros das operações continuam sendo tratados pelas telas responsáveis, permitindo apresentar mensagens de falha ao usuário.
 
-Na web, ao abrir uma URL protegida direto (por exemplo `/anotacoes` sem
-login), a tela de login aparece e `usePathname()` já diz `/login`, mas a barra
-de endereço só é reescrita na próxima navegação.
+### Preservação do erro de login
+
+O erro de login é armazenado no estado local da tela de login. Durante a autenticação, a tela de espera é exibida pelo layout raiz, sem desmontar a tela de login.
+
+Assim, caso a autenticação falhe, o estado local continua existindo, o indicador de carregamento desaparece e a mensagem de erro permanece visível.
+
+Se a tela de login fosse desmontada durante a operação, seu estado local seria perdido, incluindo a mensagem de erro.
+
+## Consulta individual de anotações
+
+A tela de anotações apresenta os registros pertencentes ao usuário autenticado.
+
+Ao selecionar uma anotação, o aplicativo navega para a rota dinâmica `/anotacoes/[id]`. A tela de detalhes consulta o servidor utilizando o identificador recebido na rota.
+
+A consulta possui três estados:
+
+- **Carregamento:** enquanto a requisição está em andamento.
+- **Erro:** quando a anotação não pode ser encontrada ou ocorre uma falha na consulta.
+- **Sucesso:** quando os dados são recebidos e apresentados.
+
+A data da anotação é apresentada no formato `29/09/2026 às 14:32`.
+
+No servidor, a rota `GET /anotacoes/:id` verifica se a anotação existe e pertence ao usuário autenticado. Caso contrário, retorna `404`, evitando disponibilizar anotações de outros usuários.
+
+### Organização da rota de detalhes
+
+A rota dinâmica `[id].tsx` está dentro do grupo `(app)` para herdar a proteção de autenticação definida no layout desse grupo. Dessa forma, somente usuários autenticados podem acessar os detalhes das anotações.
+
+Se a rota estivesse fora de `(app)`, não herdaria essa proteção e precisaria de uma verificação de autenticação própria ou de outro grupo protegido.
+
+## Moderação
+
+O projeto introduz o papel `moderador`, além dos papéis `usuario` e `admin`.
+
+A conta de teste do moderador é criada pelo servidor junto com as demais contas iniciais.
+
+A tela `/moderacao` permite consultar todas as anotações cadastradas, incluindo a identificação de seus autores.
+
+O endpoint `GET /moderacao/anotacoes` permite o acesso somente a usuários com papel `moderador` ou `admin`.
+
+A proteção é realizada no servidor por meio do middleware `somentePapeis(...)`. Dessa forma, usuários comuns recebem `403` ao tentar acessar a funcionalidade, mesmo que tentem chamar diretamente o endpoint.
+
+A administração permanece exclusiva do papel `admin`.
+
+### Arquivos alterados para adicionar o papel de moderador
+
+- `server/banco.js`: adiciona a conta de teste do moderador e a função para listar todas as anotações com a identificação de seus autores.
+- `server/index.js`: inclui o papel de moderador, o middleware de autorização por papéis e a rota `GET /moderacao/anotacoes`, além de disponibilizar a conta na listagem inicial.
+- `src/app/(app)/_layout.tsx`: adiciona a proteção da rota de moderação para permitir o acesso somente a moderadores e administradores.
+- `src/app/(app)/index.tsx`: adiciona o link para a tela de moderação, exibido conforme o papel do usuário.
+- `src/app/(app)/moderacao.tsx`: implementa a tela de moderação, que consulta e apresenta as anotações e seus respectivos autores.
+
+## Persistência da sessão com AsyncStorage
+
+O aplicativo utiliza `@react-native-async-storage/async-storage` para manter os dados da sessão entre execuções.
+
+Após login ou cadastro bem-sucedido, o token e os dados da sessão são armazenados localmente.
+
+Ao iniciar o aplicativo, o `AuthProvider`:
+
+1. Consulta o AsyncStorage para verificar se existe uma sessão salva.
+2. Caso exista, utiliza o token para consultar `GET /auth/me`.
+3. Se o servidor validar o token, restaura o usuário e disponibiliza as rotas autenticadas.
+4. Se o servidor responder `401`, descarta a sessão salva e solicita um novo login.
+5. Se ocorrer uma falha de comunicação com status `0`, preserva o token armazenado, mas não considera o usuário autenticado naquela inicialização.
+
+O estado `inicializando` impede que as telas de autenticação ou do aplicativo sejam apresentadas antes da conclusão da tentativa de restauração. Durante esse processo, é exibida a mensagem `Restaurando sessão...`.
+
+No logout, o aplicativo encerra a sessão no servidor e remove os dados locais.
 
 ### Servidor indisponível durante a restauração
 
-Ao abrir o aplicativo, o `AuthProvider` consulta o servidor com `GET /auth/me` para validar o token salvo no AsyncStorage.
+Se o servidor estiver indisponível durante a inicialização, a requisição falha com status `0`. Nesse caso, o aplicativo preserva o token no AsyncStorage, mas apresenta a tela de login, sem considerar o usuário autenticado.
 
-Se o servidor estiver indisponível, a requisição falha com status `0`. Nesse caso, o aplicativo preserva o token no AsyncStorage, mas não considera o usuário autenticado, exibindo a tela de login. Quando o servidor voltar, uma nova inicialização permite tentar restaurar a sessão novamente.
+Quando o servidor voltar, uma nova inicialização permite tentar restaurar a sessão novamente.
 
 Se o processo do servidor tiver sido reiniciado, as sessões anteriores terão sido perdidas, pois são mantidas em memória. Nesse caso, o servidor responde `401` ao receber um token antigo, e o aplicativo descarta a sessão salva, solicitando um novo login.
 
-## Exercícios
 
-Os exercícios desta aula viraram o
-[Trabalho II](../Trabalhos/Trabalho%20II.md): sessão expirada (`401`),
-`carregando` no contexto, `/anotacoes/[id]`, papel `moderador`, sessão com
-`AsyncStorage` e análise do `AuthProvider`.
+## Análise das renderizações do AuthProvider
+
+O `AuthProvider` concentra o estado de autenticação e disponibiliza seus valores por meio da Context API. Quando o objeto passado na propriedade `value` do Provider muda, os componentes que consomem esse contexto são atualizados para receber os novos valores. Isso pode provocar renderizações desnecessárias quando o objeto ou suas funções são recriados, mesmo que os dados relevantes para determinado consumidor não tenham mudado.
+
+Neste projeto, isso merece atenção porque o contexto é utilizado por diferentes telas e componentes. Entretanto, o React Compiler está habilitado em `app.json`, por meio de `experiments.reactCompiler`, e pode otimizar automaticamente determinadas renderizações e referências. Portanto, a recriação de funções e objetos não significa, por si só, que todas as renderizações sejam necessariamente desnecessárias ou que exista um problema perceptível de desempenho.
+
+Para explicitar a estabilização das referências e também permitir essa otimização independentemente do Compiler, foram utilizadas duas ferramentas do React:
+
+- **`useCallback`:** memoriza as funções `entrar`, `cadastrar`, `sair` e `limparAvisoSessaoExpirada`, mantendo suas referências enquanto suas dependências não mudarem.
+- **`useMemo`:** memoriza o objeto disponibilizado pelo `AuthContext`, recalculando-o somente quando algum dos valores ou funções utilizados como dependência mudar.
+
+### Comparação experimental
+
+Foram realizadas execuções com o React Compiler habilitado e desabilitado. Para observar as renderizações, foram adicionados temporariamente registros no console no início dos componentes `AuthProvider` e `SessaoAtual`. Os registros foram coletados durante o fluxo de inicialização, login, acesso ao perfil e logout.
+
+| Componente | Compiler desabilitado | Compiler habilitado |
+| --- | ---: | ---: |
+| `AuthProvider` | 5 | 5 |
+| `SessaoAtual` | 9 | 7 |
+
+Nos testes realizados, o número de renderizações observadas em `AuthProvider` foi igual nas duas configurações. Em `SessaoAtual`, foram observadas duas renderizações a menos com o Compiler habilitado.
+
+Esses números representam apenas as execuções realizadas e não comprovam, isoladamente, um ganho de desempenho causado pelo React Compiler. As medições ocorreram em ambiente de desenvolvimento, sujeito a renderizações adicionais, recompilações e comportamentos do próprio ambiente. Portanto, servem como evidência observacional, não como benchmark controlado.
+
+A configuração final do projeto mantém o React Compiler habilitado, e o `AuthProvider` utiliza `useCallback` e `useMemo` para explicitar a estabilização das referências.
+
+## Estrutura de arquivos
+
+```text
+Trab2/
+├── screenshots/
+│   ├── tela-espera.png
+│   ├── detalhe-anotacao.png
+│   ├── moderacao.png
+│   └── sessao-expirada.png
+├── src/
+│   ├── app/
+│   │   ├── _layout.tsx
+│   │   ├── (auth)/
+│   │   │   ├── _layout.tsx
+│   │   │   ├── login.tsx
+│   │   │   └── cadastro.tsx
+│   │   └── (app)/
+│   │       ├── _layout.tsx
+│   │       ├── index.tsx
+│   │       ├── admin.tsx
+│   │       ├── moderacao.tsx
+│   │       ├── perfil.tsx
+│   │       └── anotacoes/
+│   │           ├── index.tsx
+│   │           └── [id].tsx
+│   ├── components/
+│   ├── contexts/
+│   │   └── auth-context.tsx
+│   ├── models/
+│   │   └── usuario.ts
+│   └── services/
+│       └── api.ts
+└── server/
+    ├── index.js
+    ├── banco.js
+    ├── package.json
+    └── package-lock.json
+```
+
+## Endpoints da API
+
+| Método | Rota | Autorização | Descrição |
+| --- | --- | --- | --- |
+| `POST` | `/auth/cadastro` | Pública | Cadastra um usuário e inicia a sessão |
+| `POST` | `/auth/login` | Pública | Autentica um usuário |
+| `GET` | `/auth/me` | Autenticado | Consulta o usuário da sessão |
+| `POST` | `/auth/logout` | Autenticado | Encerra a sessão |
+| `GET` | `/anotacoes` | Autenticado | Lista as anotações do usuário |
+| `POST` | `/anotacoes` | Autenticado | Cria uma anotação |
+| `GET` | `/anotacoes/:id` | Autenticado | Consulta uma anotação do próprio usuário |
+| `GET` | `/moderacao/anotacoes` | Moderador ou admin | Lista todas as anotações com seus autores |
+| `GET` | `/usuarios` | Admin | Lista os usuários cadastrados |
+
+As requisições autenticadas utilizam o cabeçalho:
+
+```http
+Authorization: Bearer <token>
+```
+
+A inclusão do token e o tratamento das respostas HTTP são centralizados em `src/services/api.ts`, evitando a repetição dessa lógica nas telas.
+
+## Evidências
+
+### Tela de espera durante a autenticação
+
+![Tela de espera](screenshots/tela-espera.png)
+
+### Detalhes de uma anotação
+
+![Detalhe da anotação](screenshots/detalhe-anotacao.png)
+
+### Tela de moderação
+
+![Tela de moderação](screenshots/moderacao.png)
+
+### Aviso de sessão expirada
+
+![Aviso de sessão expirada](screenshots/sessao-expirada.png)
+
+## Vídeo de apresentação
+
+[Assistir ao vídeo de demonstração]()
