@@ -13,7 +13,7 @@ export default function RootLayout() {
 }
 
 function RotasDoApp() {
-  const { usuario, carregando } = useAuth();
+  const { usuario, carregando, inicializando } = useAuth();
   const logado = usuario !== null;
 
   return (
@@ -35,10 +35,12 @@ function RotasDoApp() {
         <Stack.Screen name="+not-found" options={{ title: 'Rota não encontrada' }} />
       </Stack>
 
-      {carregando ? (
+      {carregando || inicializando ? (
         <View style={styles.carregamento}>
           <ActivityIndicator size="large" color={Colors.primary} />
-          <Text style={styles.mensagem}>Autenticando...</Text>
+          <Text style={styles.mensagem}>
+            {inicializando ? 'Restaurando sessão...' : 'Autenticando...'}
+          </Text>
         </View>
       ) : null}
     </View>

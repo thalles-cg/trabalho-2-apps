@@ -221,6 +221,14 @@ Na web, ao abrir uma URL protegida direto (por exemplo `/anotacoes` sem
 login), a tela de login aparece e `usePathname()` já diz `/login`, mas a barra
 de endereço só é reescrita na próxima navegação.
 
+### Servidor indisponível durante a restauração
+
+Ao abrir o aplicativo, o `AuthProvider` consulta o servidor com `GET /auth/me` para validar o token salvo no AsyncStorage.
+
+Se o servidor estiver indisponível, a requisição falha com status `0`. Nesse caso, o aplicativo preserva o token no AsyncStorage, mas não considera o usuário autenticado, exibindo a tela de login. Quando o servidor voltar, uma nova inicialização permite tentar restaurar a sessão novamente.
+
+Se o processo do servidor tiver sido reiniciado, as sessões anteriores terão sido perdidas, pois são mantidas em memória. Nesse caso, o servidor responde `401` ao receber um token antigo, e o aplicativo descarta a sessão salva, solicitando um novo login.
+
 ## Exercícios
 
 Os exercícios desta aula viraram o

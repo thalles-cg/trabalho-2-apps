@@ -1,12 +1,16 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import type { Sessao, Usuario } from '@/models/usuario';
-import { api, configurarAoReceber401 } from '@/services/api';
+import { ApiError, api, configurarAoReceber401 } from '@/services/api';
+
+const CHAVE_SESSAO = '@aula06:sessao';
 
 interface AuthContextValue {
   usuario: Usuario | null;
   token: string | null;
   carregando: boolean;
+  inicializando: boolean;
   entrar: (email: string, senha: string) => Promise<void>;
   cadastrar: (nome: string, email: string, senha: string) => Promise<void>;
   sair: (motivo?: 'voluntaria' | 'expirada') => Promise<void>;
@@ -19,12 +23,43 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessao, setSessao] = useState<Sessao | null>(null);
   const [carregando, setCarregando] = useState(false);
+  const [inicializando, setInicializando] = useState(true);
   const [avisoSessaoExpirada, setAvisoSessaoExpirada] = useState(false);
 
   useEffect(() => {
     configurarAoReceber401(() => {
       void sair('expirada');
     });
+
+    async function restaurarSessao() {
+      try {
+        const sessaoSalva = await AsyncStorage.getItem(CHAVE_SESSAO);
+
+        if (!sessaoSalva) return;
+
+        const sessaoArmazenada: Sessao = JSON.parse(sessaoSalva);
+        const usuarioAtualizado = await api.perfil(sessaoArmazenada.token);
+
+        setSessao({
+          token: sessaoArmazenada.token,
+          usuario: usuarioAtualizado,
+        });
+      } catch (erro) {
+        if (erro instanceof ApiError && erro.status === 0) {
+          // Servidor indisponível: preserva a sessão para tentar novamente.
+          setSessao(null);
+          return;
+        }
+
+        // Token inválido ou outro erro: descarta a sessão salva.
+        await AsyncStorage.removeItem(CHAVE_SESSAO);
+        setSessao(null);
+      } finally {
+        setInicializando(false);
+      }
+    }
+
+    void restaurarSessao();
 
     return () => configurarAoReceber401(null);
   }, []);
@@ -34,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const novaSessao = await api.login(email, senha);
+      await AsyncStorage.setItem(CHAVE_SESSAO, JSON.stringify(novaSessao));
       setSessao(novaSessao);
       setAvisoSessaoExpirada(false);
     } finally {
@@ -46,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const novaSessao = await api.cadastrar(nome, email, senha);
+      await AsyncStorage.setItem(CHAVE_SESSAO, JSON.stringify(novaSessao));
       setSessao(novaSessao);
       setAvisoSessaoExpirada(false);
     } finally {
@@ -58,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.sair(sessao.token).catch(() => {});
     }
 
+    await AsyncStorage.removeItem(CHAVE_SESSAO);
     setSessao(null);
     setAvisoSessaoExpirada(motivo === 'expirada');
   }
@@ -68,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario: sessao?.usuario ?? null,
         token: sessao?.token ?? null,
         carregando,
+        inicializando,
         entrar,
         cadastrar,
         sair,
