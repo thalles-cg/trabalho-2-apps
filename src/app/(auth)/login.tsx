@@ -12,30 +12,30 @@ import { Colors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/contexts/auth-context';
 import { API_URL } from '@/services/api';
 
-// TELA DE LOGIN — src/app/(auth)/login.tsx  ->  rota "/login"
-//
-// A tela não guarda o usuário: ela só pede ao contexto para entrar. O que
-// é dela é o estado do FORMULÁRIO — campos, erro e "enviando".
+// A tela não guarda o usuário: ela só pede ao contexto para entrar.
+// O estado local é responsável pelos campos e pelo erro do formulário.
 export default function LoginScreen() {
-  const { entrar, avisoSessaoExpirada, limparAvisoSessaoExpirada } = useAuth();
+  const {
+    entrar,
+    carregando,
+    avisoSessaoExpirada,
+    limparAvisoSessaoExpirada,
+  } = useAuth();
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
 
   async function handleEntrar() {
     setErro(null);
     limparAvisoSessaoExpirada();
-    setEnviando(true);
+
     try {
       await entrar(email, senha);
       // Deu certo: o AuthProvider mudou `usuario`, o layout raiz reagiu e
       // esta tela já não existe mais. Não há router.replace('/') aqui.
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível entrar.');
-    } finally {
-      setEnviando(false);
     }
   }
 
@@ -80,9 +80,9 @@ export default function LoginScreen() {
         </MensagemErro>
 
         <PrimaryButton
-          label={enviando ? 'Entrando…' : 'Entrar'}
+          label={carregando ? 'Entrando…' : 'Entrar'}
           onPress={handleEntrar}
-          disabled={enviando || !email || !senha}
+          disabled={carregando || !email || !senha}
         />
       </View>
 
@@ -110,7 +110,6 @@ export default function LoginScreen() {
         {`O app está falando com ${API_URL}. Se o login falhar com erro de conexão, confira se o servidor está rodando (cd server && npm start).`}
       </Note>
 
-      {/* Mesmo sem ninguém logado o contexto existe — só está vazio. */}
       <SessaoAtual />
     </ScrollView>
   );
