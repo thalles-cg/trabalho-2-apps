@@ -146,6 +146,16 @@ app.get('/anotacoes', autenticado, (req, res) => {
   res.json(banco.listarAnotacoes(req.usuario.id));
 });
 
+app.get('/anotacoes/:id', autenticado, (req, res) => {
+  const anotacao = banco.buscarAnotacao(req.usuario.id, req.params.id);
+
+  if (!anotacao) {
+    return res.status(404).json({ mensagem: 'Anotação não encontrada.' });
+  }
+
+  res.json(anotacao);
+});
+
 app.post('/anotacoes', autenticado, (req, res) => {
   const { texto } = req.body ?? {};
   if (!texto?.trim()) {

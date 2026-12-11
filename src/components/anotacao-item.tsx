@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { Colors, Spacing } from '@/constants/theme';
 import type { Anotacao } from '@/models/usuario';
@@ -11,13 +12,20 @@ export function AnotacaoItem({ anotacao }: AnotacaoItemProps) {
   const data = new Date(anotacao.criadaEm);
 
   return (
-    <View style={styles.item}>
+    <Pressable
+      style={styles.item}
+      onPress={() =>
+        router.push({
+          pathname: '/(app)/anotacoes/[id]',
+          params: { id: anotacao.id },
+        })
+      }>
       <Text style={styles.texto}>{anotacao.texto}</Text>
       <Text style={styles.meta}>
         {data.toLocaleDateString('pt-BR')} às{' '}
         {data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
