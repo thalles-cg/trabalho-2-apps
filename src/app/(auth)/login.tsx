@@ -17,7 +17,7 @@ import { API_URL } from '@/services/api';
 // A tela não guarda o usuário: ela só pede ao contexto para entrar. O que
 // é dela é o estado do FORMULÁRIO — campos, erro e "enviando".
 export default function LoginScreen() {
-  const { entrar } = useAuth();
+  const { entrar, avisoSessaoExpirada, limparAvisoSessaoExpirada } = useAuth();
 
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -26,6 +26,7 @@ export default function LoginScreen() {
 
   async function handleEntrar() {
     setErro(null);
+    limparAvisoSessaoExpirada();
     setEnviando(true);
     try {
       await entrar(email, senha);
@@ -73,6 +74,10 @@ export default function LoginScreen() {
         />
 
         <MensagemErro>{erro}</MensagemErro>
+
+        <MensagemErro>
+          {avisoSessaoExpirada ? 'Sua sessão expirou. Entre novamente.' : null}
+        </MensagemErro>
 
         <PrimaryButton
           label={enviando ? 'Entrando…' : 'Entrar'}

@@ -1,7 +1,7 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import type { Sessao, Usuario } from '@/models/usuario';
-import { api } from '@/services/api';
+import { api, configurarAoReceber401 } from '@/services/api';
 
 // CONTEXTO DE AUTENTICAÇÃO — src/contexts/auth-context.tsx
 //
@@ -31,7 +31,9 @@ interface AuthContextValue {
   token: string | null;
   entrar: (email: string, senha: string) => Promise<void>;
   cadastrar: (nome: string, email: string, senha: string) => Promise<void>;
-  sair: () => Promise<void>;
+  sair: (motivo?: 'voluntaria' | 'expirada') => Promise<void>;
+  avisoSessaoExpirada: boolean;
+  limparAvisoSessaoExpirada: () => void;
 }
 
 // 1. O canal. O valor inicial (null) só é visto por quem chamar useAuth()
@@ -44,6 +46,15 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Token e usuário mudam sempre juntos, então vivem em um único estado.
   const [sessao, setSessao] = useState<Sessao | null>(null);
+  const [avisoSessaoExpirada, setAvisoSessaoExpirada] = useState(false);
+
+  useEffect(() => {
+    configurarAoReceber401(() => {
+      void sair('expirada');
+    });
+
+    return () => configurarAoReceber401(null);
+  }, []);
 
   async function entrar(email: string, senha: string) {
     // Se o servidor recusar, api.login lança um erro — e ele sobe até a tela
@@ -52,21 +63,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessao(novaSessao);
     // Repare: NENHUMA navegação aqui. Mudar o estado basta — o layout raiz
     // lê `usuario` e troca as rotas disponíveis sozinho.
+    setAvisoSessaoExpirada(false);
   }
 
   async function cadastrar(nome: string, email: string, senha: string) {
     // O servidor já devolve a sessão no cadastro: quem se cadastra entra.
     const novaSessao = await api.cadastrar(nome, email, senha);
     setSessao(novaSessao);
+    setAvisoSessaoExpirada(false);
   }
 
-  async function sair() {
-    // Avisa o servidor para invalidar o token, mas o logout local acontece
-    // de qualquer jeito — mesmo com o servidor fora do ar.
-    if (sessao) {
+  async function sair(motivo: 'voluntaria' | 'expirada' = 'voluntaria') {
+    // No logout voluntário, solicita ao servidor o encerramento da sessão.
+    // Na sessão expirada, não faz outra requisição: o token já foi recusado.
+    if (motivo === 'voluntaria' && sessao) {
       await api.sair(sessao.token).catch(() => {});
     }
+
     setSessao(null);
+    setAvisoSessaoExpirada(motivo === 'expirada');
   }
 
   // No React 19 o próprio contexto é o provider. Antes se escrevia
@@ -79,6 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         entrar,
         cadastrar,
         sair,
+        avisoSessaoExpirada,
+        limparAvisoSessaoExpirada: () => setAvisoSessaoExpirada(false),
       }}>
       {children}
     </AuthContext>

@@ -34,6 +34,14 @@ export class ApiError extends Error {
   }
 }
 
+type Callback401 = (() => void) | null;
+
+let aoReceber401: Callback401 = null;
+
+export function configurarAoReceber401(callback: Callback401) {
+  aoReceber401 = callback;
+}
+
 interface Opcoes {
   metodo?: 'GET' | 'POST';
   corpo?: unknown;
@@ -66,6 +74,10 @@ async function requisicao<T>(caminho: string, { metodo = 'GET', corpo, token }: 
 
   // 4xx e 5xx NÃO rejeitam o fetch: quem decide que é erro somos nós.
   if (!resposta.ok) {
+    if (resposta.status === 401 && token) {
+      aoReceber401?.();
+    }
+
     throw new ApiError(resposta.status, dados?.mensagem ?? `Erro ${resposta.status}`);
   }
 
