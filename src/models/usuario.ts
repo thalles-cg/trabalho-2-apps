@@ -1,6 +1,6 @@
 // Tipos dos dados que o servidor devolve (ver server/index.js).
 
-export type Papel = 'admin' | 'usuario';
+export type Papel = 'admin' | 'moderador' | 'usuario';
 
 export interface Usuario {
   id: string;
@@ -26,4 +26,8 @@ export interface Anotacao {
 // Só a tela de administração recebe isto (GET /usuarios).
 export interface UsuarioResumo extends Usuario {
   totalAnotacoes: number;
+}
+
+export interface AnotacaoModeracao extends Anotacao {
+  autor: string;
 }
