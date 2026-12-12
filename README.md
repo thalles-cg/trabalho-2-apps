@@ -1,4 +1,3 @@
-
 # Trabalho Prático II — Autenticação, Contexto e Rotas Protegidas
 
 Aplicativo desenvolvido em React Native com Expo Router e TypeScript, acompanhado de uma API em Node.js e Express. O projeto demonstra autenticação, gerenciamento de sessão com Context API, rotas protegidas por autenticação e papel do usuário, consulta de anotações e persistência de sessão com AsyncStorage.
@@ -136,7 +135,7 @@ O layout do grupo `(app)` utiliza guards específicos para restringir as telas d
 
 A tela inicial também controla a exibição dos links conforme o papel do usuário. Entretanto, esconder um link não é suficiente para proteger uma funcionalidade: o servidor também verifica as permissões em cada requisição.
 
-## Tratamento de erros de autenticação
+## 4.1 Sessão expirada (401)
 
 O tratamento de respostas HTTP `401` é centralizado em `src/services/api.ts`.
 
@@ -150,7 +149,15 @@ O comportamento é diferente para outros códigos:
 
 O login também apresenta um aviso quando o usuário precisa entrar novamente porque sua sessão anterior expirou.
 
-## Carregamento durante a autenticação
+O tratamento centralizado evita que cada tela precise implementar individualmente uma verificação para respostas `401`.
+
+### Arquivos alterados
+
+- `src/services/api.ts`: centraliza a identificação de respostas `401` em requisições autenticadas e aciona o callback configurado.
+- `src/contexts/auth-context.tsx`: configura o callback para encerrar a sessão e informar que ela expirou.
+- `src/app/(auth)/login.tsx`: apresenta o aviso de sessão expirada na tela de login.
+
+## 4.2 Carregamento durante a autenticação
 
 O estado `carregando` pertence ao `AuthContext` e é atualizado durante as operações de login e cadastro.
 
@@ -168,7 +175,14 @@ Assim, caso a autenticação falhe, o estado local continua existindo, o indicad
 
 Se a tela de login fosse desmontada durante a operação, seu estado local seria perdido, incluindo a mensagem de erro.
 
-## Consulta individual de anotações
+### Arquivos alterados
+
+- `src/contexts/auth-context.tsx`: adiciona e controla o estado `carregando` durante login e cadastro.
+- `src/app/_layout.tsx`: apresenta a tela de espera durante as operações de autenticação.
+- `src/app/(auth)/login.tsx`: utiliza o estado de carregamento e mantém o tratamento dos erros de login.
+- `src/app/(auth)/cadastro.tsx`: utiliza o estado de carregamento durante o cadastro.
+
+## 4.3 Consulta individual de anotações
 
 A tela de anotações apresenta os registros pertencentes ao usuário autenticado.
 
@@ -190,7 +204,17 @@ A rota dinâmica `[id].tsx` está dentro do grupo `(app)` para herdar a proteç�
 
 Se a rota estivesse fora de `(app)`, não herdaria essa proteção e precisaria de uma verificação de autenticação própria ou de outro grupo protegido.
 
-## Moderação
+### Arquivos alterados
+
+- `server/banco.js`: adiciona a função para localizar uma anotação pertencente a determinado usuário.
+- `server/index.js`: implementa a rota `GET /anotacoes/:id`, com autenticação e resposta `404` quando a anotação não existe ou não pertence ao usuário.
+- `src/services/api.ts`: adiciona o método para consultar uma anotação pelo identificador.
+- `src/models/usuario.ts`: adiciona a tipagem utilizada para representar uma anotação.
+- `src/app/(app)/anotacoes.tsx`: reorganizado para `src/app/(app)/anotacoes/index.tsx`, mantendo a listagem na rota `/anotacoes`.
+- `src/app/(app)/anotacoes/[id].tsx`: implementa a tela de detalhes e os estados de carregamento, erro e sucesso.
+- `src/components/anotacao-item.tsx`: permite selecionar uma anotação e acessar sua tela de detalhes.
+
+## 4.4 Papel de moderador
 
 O projeto introduz o papel `moderador`, além dos papéis `usuario` e `admin`.
 
@@ -211,8 +235,11 @@ A administração permanece exclusiva do papel `admin`.
 - `src/app/(app)/_layout.tsx`: adiciona a proteção da rota de moderação para permitir o acesso somente a moderadores e administradores.
 - `src/app/(app)/index.tsx`: adiciona o link para a tela de moderação, exibido conforme o papel do usuário.
 - `src/app/(app)/moderacao.tsx`: implementa a tela de moderação, que consulta e apresenta as anotações e seus respectivos autores.
+- `src/components/anotacao-moderacao-item.tsx`: implementa o componente responsável por apresentar cada anotação e a identificação de seu autor.
+- `src/models/usuario.ts`: atualiza as tipagens para contemplar o papel de moderador.
+- `src/services/api.ts`: adiciona o método responsável por consultar as anotações disponíveis para moderação.
 
-## Persistência da sessão com AsyncStorage
+## 4.5 Persistência da sessão com AsyncStorage
 
 O aplicativo utiliza `@react-native-async-storage/async-storage` para manter os dados da sessão entre execuções.
 
@@ -228,7 +255,7 @@ Ao iniciar o aplicativo, o `AuthProvider`:
 
 O estado `inicializando` impede que as telas de autenticação ou do aplicativo sejam apresentadas antes da conclusão da tentativa de restauração. Durante esse processo, é exibida a mensagem `Restaurando sessão...`.
 
-No logout, o aplicativo encerra a sessão no servidor e remove os dados locais.
+No logout, o aplicativo remove os dados da sessão armazenados localmente e retorna à tela de login por meio da atualização do estado de autenticação.
 
 ### Servidor indisponível durante a restauração
 
@@ -238,12 +265,19 @@ Quando o servidor voltar, uma nova inicialização permite tentar restaurar a se
 
 Se o processo do servidor tiver sido reiniciado, as sessões anteriores terão sido perdidas, pois são mantidas em memória. Nesse caso, o servidor responde `401` ao receber um token antigo, e o aplicativo descarta a sessão salva, solicitando um novo login.
 
+### Arquivos alterados
 
-## Análise das renderizações do AuthProvider
+- `package.json`: adiciona a dependência `@react-native-async-storage/async-storage`.
+- `package-lock.json`: registra a dependência e suas dependências correspondentes.
+- `src/contexts/auth-context.tsx`: implementa o armazenamento, a restauração e a remoção dos dados da sessão.
+- `src/services/api.ts`: identifica falhas de comunicação com status `0`, permitindo distinguir indisponibilidade do servidor de respostas HTTP.
+- `src/app/_layout.tsx`: apresenta a tela de espera durante a restauração inicial da sessão.
+
+## 4.6 Análise das renderizações do AuthProvider
 
 O `AuthProvider` concentra o estado de autenticação e disponibiliza seus valores por meio da Context API. Quando o objeto passado na propriedade `value` do Provider muda, os componentes que consomem esse contexto são atualizados para receber os novos valores. Isso pode provocar renderizações desnecessárias quando o objeto ou suas funções são recriados, mesmo que os dados relevantes para determinado consumidor não tenham mudado.
 
-Neste projeto, isso merece atenção porque o contexto é utilizado por diferentes telas e componentes. Entretanto, o React Compiler está habilitado em `app.json`, por meio de `experiments.reactCompiler`, e pode otimizar automaticamente determinadas renderizações e referências. Portanto, a recriação de funções e objetos não significa, por si só, que todas as renderizações sejam necessariamente desnecessárias ou que exista um problema perceptível de desempenho.
+Neste projeto, isso merece atenção porque o contexto é utilizado por diferentes telas e componentes. Quando o valor do contexto muda, os componentes que o consomem recebem a atualização, mesmo que estejam envolvidos por `React.memo`. Entretanto, o React Compiler está habilitado em `app.json`, por meio de `experiments.reactCompiler`, e pode otimizar automaticamente determinadas renderizações e referências. Portanto, a recriação de funções e objetos não significa, por si só, que todas as renderizações sejam necessariamente desnecessárias ou que exista um problema perceptível de desempenho.
 
 Para explicitar a estabilização das referências e também permitir essa otimização independentemente do Compiler, foram utilizadas duas ferramentas do React:
 
@@ -264,6 +298,11 @@ Nos testes realizados, o número de renderizações observadas em `AuthProvider`
 Esses números representam apenas as execuções realizadas e não comprovam, isoladamente, um ganho de desempenho causado pelo React Compiler. As medições ocorreram em ambiente de desenvolvimento, sujeito a renderizações adicionais, recompilações e comportamentos do próprio ambiente. Portanto, servem como evidência observacional, não como benchmark controlado.
 
 A configuração final do projeto mantém o React Compiler habilitado, e o `AuthProvider` utiliza `useCallback` e `useMemo` para explicitar a estabilização das referências.
+
+### Arquivos alterados
+
+- `app.json`: mantém a configuração `experiments.reactCompiler` habilitada.
+- `src/contexts/auth-context.tsx`: utiliza `useCallback` nas funções do contexto e `useMemo` no objeto disponibilizado pelo Provider.
 
 ## Estrutura de arquivos
 
@@ -308,6 +347,7 @@ Trab2/
 
 | Método | Rota | Autorização | Descrição |
 | --- | --- | --- | --- |
+| `GET` | `/` | Pública | Lista as contas de teste e apresenta informações e rotas disponíveis na API |
 | `POST` | `/auth/cadastro` | Pública | Cadastra um usuário e inicia a sessão |
 | `POST` | `/auth/login` | Pública | Autentica um usuário |
 | `GET` | `/auth/me` | Autenticado | Consulta o usuário da sessão |
@@ -346,4 +386,4 @@ A inclusão do token e o tratamento das respostas HTTP são centralizados em `sr
 
 ## Vídeo de apresentação
 
-[Assistir ao vídeo de demonstração]()
+[Assistir ao vídeo de demonstração](https://youtu.be/rAkVRwvxmKk)
