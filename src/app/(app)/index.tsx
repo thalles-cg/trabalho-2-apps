@@ -21,6 +21,7 @@ export default function InicioScreen() {
   if (!usuario) return null;
 
   const admin = usuario.papel === 'admin';
+  const podeModerar = admin || usuario.papel === 'moderador';
 
   return (
     <ScrollView style={styles.tela} contentContainerStyle={styles.conteudo}>
@@ -53,6 +54,14 @@ export default function InicioScreen() {
             emoji="🛡️"
             title="Administração"
             description="Todos os usuários cadastrados. Só para admin."
+          />
+        ) : null}
+        {podeModerar ? (
+          <MenuLink
+            href="/moderacao"
+            emoji="📋"
+            title="Moderação"
+            description="Todas as anotações e seus respectivos autores."
           />
         ) : null}
       </View>

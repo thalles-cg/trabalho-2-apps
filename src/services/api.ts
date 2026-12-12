@@ -1,6 +1,12 @@
 import Constants from 'expo-constants';
 
-import type { Anotacao, Sessao, Usuario, UsuarioResumo } from '@/models/usuario';
+import type {
+  Anotacao,
+  AnotacaoModeracao,
+  Sessao,
+  Usuario,
+  UsuarioResumo,
+} from '@/models/usuario';
 
 // SERVIÇO DE API — src/services/api.ts
 //
@@ -32,6 +38,14 @@ export class ApiError extends Error {
     super(mensagem);
     this.name = 'ApiError';
   }
+}
+
+type Callback401 = (() => void) | null;
+
+let aoReceber401: Callback401 = null;
+
+export function configurarAoReceber401(callback: Callback401) {
+  aoReceber401 = callback;
 }
 
 interface Opcoes {
@@ -66,6 +80,10 @@ async function requisicao<T>(caminho: string, { metodo = 'GET', corpo, token }: 
 
   // 4xx e 5xx NÃO rejeitam o fetch: quem decide que é erro somos nós.
   if (!resposta.ok) {
+    if (resposta.status === 401 && token) {
+      aoReceber401?.();
+    }
+
     throw new ApiError(resposta.status, dados?.mensagem ?? `Erro ${resposta.status}`);
   }
 
@@ -84,6 +102,12 @@ export const api = {
   perfil: (token: string | null) => requisicao<Usuario>('/auth/me', { token }),
 
   listarAnotacoes: (token: string | null) => requisicao<Anotacao[]>('/anotacoes', { token }),
+
+  listarAnotacoesModeracao: (token: string | null) =>
+    requisicao<AnotacaoModeracao[]>('/moderacao/anotacoes', { token }),
+
+  buscarAnotacao: (token: string | null, id: string) =>
+    requisicao<Anotacao>(`/anotacoes/${id}`, { token }),
 
   criarAnotacao: (token: string | null, texto: string) =>
     requisicao<Anotacao>('/anotacoes', { metodo: 'POST', corpo: { texto }, token }),

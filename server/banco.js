@@ -108,6 +108,29 @@ export function listarAnotacoes(usuarioId) {
     .sort((a, b) => b.criadaEm.localeCompare(a.criadaEm));
 }
 
+export function listarAnotacoesComAutor() {
+  return [...anotacoes.values()]
+    .map((anotacao) => {
+      const usuario = usuarios.get(anotacao.usuarioId);
+
+      return {
+        ...anotacao,
+        autor: usuario.nome,
+      };
+    })
+    .sort((a, b) => b.criadaEm.localeCompare(a.criadaEm));
+}
+
+export function buscarAnotacao(usuarioId, anotacaoId) {
+  const anotacao = anotacoes.get(anotacaoId);
+
+  if (!anotacao || anotacao.usuarioId !== usuarioId) {
+    return null;
+  }
+
+  return anotacao;
+}
+
 export function criarAnotacao(usuarioId, texto) {
   const anotacao = {
     id: randomUUID(),
@@ -126,6 +149,7 @@ export function criarAnotacao(usuarioId, texto) {
 export const CONTAS_DE_TESTE = [
   { nome: 'Administrador', email: 'admin@ifrs.edu.br', senha: 'admin123', papel: 'admin' },
   { nome: 'Ana', email: 'ana@ifrs.edu.br', senha: '123456', papel: 'usuario' },
+  { nome: 'Moderador', email: 'moderador@ifrs.edu.br', senha: 'mod123', papel: 'moderador' },
 ];
 
 for (const conta of CONTAS_DE_TESTE) {
